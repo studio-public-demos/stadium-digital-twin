@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Al Janoub Stadium — 3D Interactive Digital Twin Dashboard</title>
+<style>
+  :root {
+    --bg: #0a0e17;
+    --panel-bg: rgba(14, 18, 28, 0.92);
+    --border: rgba(255,255,255,0.08);
+    --text: #c8cdd8;
+    --accent: #3b82f6;
+    --accent2: #10b981;
+    --accent3: #f59e0b;
+    --danger: #ef4444;
+    --glow: rgba(59,130,246,0.15);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    user-select: none;
+  }
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+  }
+  canvas { display: block; }
+
+  /* Top bar */
+  #topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    height: 52px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 20px;
+    backdrop-filter: blur(16px);
+  }
+  #topbar .logo {
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    color: #fff;
+    white-space: nowrap;
+  }
+  #topbar .logo span { color: var(--accent); }
+  .top-metrics {
+    display: flex;
+    gap: 24px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .top-metric {
+    text-align: center;
+  }
+  .top-metric .val {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+  .top-metric .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.5;
+  }
+  .metric-ok .val { color: var(--accent2); }
+  .metric-warn .val { color: var(--accent3); }
+  .metric-crit .val { color: var(--danger); }
+
+  /* Left panel */
+  #left-panel {
+    position: fixed;
+    left: 12px;
+    top: 68px;
+    bottom: 12px;
+    width: 260px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    backdrop-filter: blur(16px);
+    overflow-y: auto;
+  }
+  .panel-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.5;
+    margin-bottom: 2px;
+  }
+  .layer-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 13px;
+  }
+  .layer-item:hover { background: rgba(255,255,255,0.04); }
+  .layer-item .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .layer-item .toggle {
+    margin-left: auto;
+    width: 36px; height: 20px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.1);
+    position: relative;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .layer-item .toggle.on {
+    background: var(--accent);
+  }
+  .layer-item .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+  .layer-item .toggle.on::after {
+    transform: translateX(16px);
+  }
+
+  .zone-list {
+    flex: 1;
+    overflow-y: auto;
+  }
+  .zone-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 12px;
+    border: 1px solid transparent;
+  }
+  .zone-item:hover { background: rgba(255,255,255,0.04); }
+  .zone-item.selected {
+    background: var(--glow);
+    border-color: var(--accent);
+  }
+  .zone-color {
+    width: 8px; height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .zone-pct {
+    margin-left: auto;
+    font-size: 11px;
+    opacity: 0.6;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Right panel */
+  #right-panel {
+    position: fixed;
+    right: 12px;
+    top: 68px;
+    bottom: 12px;
+    width: 280px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    backdrop-filter: blur(16px);
+    overflow-y: auto;
+  }
+  .info-card {
+    background: rgba(255,255,255,0.03);
+    border-radius: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+  }
+  .info-card h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 8px;
+  }
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 12px;
+  }
+  .info-row .l { opacity: 0.6; }
+  .info-row .r { font-weight: 500; color: #fff; }
+  .sensor-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .sensor-card {
+    background: rgba(255,255,255,0.03);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+    border: 1px solid var(--border);
+  }
+  .sensor-card .sv {
+    font-size: 22px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .sensor-card .sl {
+    font-size: 10px;
+    opacity: 0.5;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 2px;
+  }
+
+  /* Bottom bar */
+  #bottombar {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 6px 8px;
+    display: flex;
+    gap: 4px;
+    backdrop-filter: blur(16px);
+  }
+  .cam-btn {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    font-size: 14px;
+  }
+  .cam-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .cam-btn.active { background: var(--accent); color: #fff; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    #left-panel, #right-panel {
+      position: fixed;
+      bottom: 60px;
+      top: auto;
+      left: 8px;
+      right: 8px;
+      width: auto;
+      max-height: 40vh;
+      border-radius: 16px 16px 0 0;
+    }
+    #right-panel { display: none; }
+    #topbar { height: 44px; padding: 0 10px; }
+    .top-metrics { gap: 12px; }
+    .top-metric .val { font-size: 14px; }
+    .top-metric .lbl { font-size: 9px; }
+    #topbar .logo { font-size: 13px; }
+  }
+
+  /* Tooltip */
+  #tooltip {
+    position: fixed;
+    z-index: 20;
+    pointer-events: none;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: #fff;
+    display: none;
+    backdrop-filter: blur(12px);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div id="loading-screen" style="position:fixed;inset:0;z-index:100;background:#0a0e17;display:flex;align-items:center;justify-content:center;flex-direction:column;transition:opacity 0.5s;">
+  <div style="width:48px;height:48px;border:3px solid rgba(255,255,255,0.1);border-top-color:#3b82f6;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+  <div style="margin-top:16px;color:#8899aa;font-family:system-ui;font-size:14px;">Loading Stadium Digital Twin...</div>
+</div>
+<style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+
+<div id="canvas-container"></div>
+
+<div id="topbar">
+  <div class="logo">🏟️ Al Janoub <span>Stadium</span></div>
+  <div class="top-metrics">
+    <div class="top-metric metric-ok"><div class="val" id="metric-occupancy">32,847</div><div class="lbl">Occupancy</div></div>
+    <div class="top-metric metric-ok"><div class="val" id="metric-temp">24.2°C</div><div class="lbl">Ambient</div></div>
+    <div class="top-metric metric-warn"><div class="val" id="metric-energy">4.8 MW</div><div class="lbl">Power Draw</div></div>
+    <div class="top-metric"><div class="val" id="metric-gates">8/12</div><div class="lbl">Gates Open</div></div>
+  </div>
+</div>
+
+<div id="left-panel">
+  <div class="panel-title">Layers</div>
+  <div class="layer-item" data-layer="structure">
+    <div class="dot" style="background:#8899aa"></div>Structure<span class="toggle on"></span>
+  </div>
+  <div class="layer-item" data-layer="seating">
+    <div class="dot" style="background:#3b82f6"></div>Seating Tiers<span class="toggle on"></span>
+  </div>
+  <div class="layer-item" data-layer="roof">
+    <div class="dot" style="background:#f0f4f8"></div>Roof Canopy<span class="toggle on"></span>
+  </div>
+  <div class="layer-item" data-layer="pitch">
+    <div class="dot" style="background:#10b981"></div>Pitch & Field<span class="toggle on"></span>
+  </div>
+  <div class="layer-item" data-layer="heatmap" style="opacity:0.5">
+    <div class="dot" style="background:linear-gradient(135deg,#10b981,#ef4444)"></div>Occupancy Heatmap<span class="toggle"></span>
+  </div>
+
+  <div class="panel-title" style="margin-top:6px">Zones</div>
+  <div class="zone-list" id="zone-list"></div>
+</div>
+
+<div id="right-panel">
+  <div class="info-card" id="selected-zone-card">
+    <h3>Selected Zone</h3>
+    <div id="zone-detail">
+      <div class="info-row"><span class="l">Click a zone</span><span class="r">—</span></div>
+    </div>
+  </div>
+
+  <div class="panel-title">Live Sensors</div>
+  <div class="sensor-grid">
+    <div class="sensor-card"><div class="sv" id="s-temp">24.2°</div><div class="sl">Temperature</div></div>
+    <div class="sensor-card"><div class="sv" id="s-humid">52%</div><div class="sl">Humidity</div></div>
+    <div class="sensor-card"><div class="sv" id="s-wind">14 km/h</div><div class="sl">Wind Speed</div></div>
+    <div class="sensor-card"><div class="sv" id="s-noise">78 dB</div><div class="sl">Noise Level</div></div>
+    <div class="sensor-card"><div class="sv" id="s-co2">412 ppm</div><div class="sl">CO₂</div></div>
+    <div class="sensor-card"><div class="sv" id="s-light">850 lux</div><div class="sl">Light Level</div></div>
+  </div>
+</div>
+
+<div id="bottombar">
+  <button class="cam-btn active" data-view="overview" title="Overview">🏟️</button>
+  <button class="cam-btn" data-view="pitch" title="Pitch Level">⚽</button>
+  <button class="cam-btn" data-view="concourse" title="Concourse">🏃</button>
+  <button class="cam-btn" data-view="roof" title="Roof View">🏗️</button>
+  <button class="cam-btn" data-view="top" title="Top Down">📐</button>
+</div>
+
+<div id="tooltip"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ──────────────────────────────────
+// Scene setup
+// ──────────────────────────────────
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+
+// Sky gradient
+scene.background = new THREE.Color(0x1a1f2e);
+scene.fog = new THREE.Fog(0x1a1f2e, 100, 800);
+
+const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 1, 2000);
+camera.position.set(0, 160, 200);
+camera.lookAt(0, 20, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+container.appendChild(renderer.domElement);
+
+// Controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 15, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 40;
+controls.maxDistance = 500;
+controls.maxPolarAngle = Math.PI * 0.75;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.3;
+controls.update();
+
+// ──────────────────────────────────
+// Lighting
+// ──────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0x4466aa, 1.6);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xffeedd, 3.5);
+sunLight.position.set(200, 300, 100);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 1200;
+sunLight.shadow.camera.left = -300;
+sunLight.shadow.camera.right = 300;
+sunLight.shadow.camera.top = 300;
+sunLight.shadow.camera.bottom = -300;
+sunLight.shadow.bias = -0.0001;
+scene.add(sunLight);
+
+const fillLight = new THREE.DirectionalLight(0x8899cc, 1.2);
+fillLight.position.set(-100, 50, -50);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.8);
+rimLight.position.set(0, 30, -150);
+scene.add(rimLight);
+
+// ──────────────────────────────────
+// Ground
+// ──────────────────────────────────
+const groundGeo = new THREE.PlaneGeometry(800, 800);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a3040, roughness: 0.9 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Ground grid
+const gridHelper = new THREE.PolarGridHelper(200, 64, 48, 128, 0x444466, 0x333350);
+gridHelper.position.y = -1.95;
+scene.add(gridHelper);
+
+// ──────────────────────────────────
+// Materials
+// ──────────────────────────────────
+const matConcrete = new THREE.MeshStandardMaterial({ color: 0x8899aa, roughness: 0.7, metalness: 0.1 });
+const matSeatingBase = new THREE.MeshStandardMaterial({ color: 0x3b5fa0, roughness: 0.5, metalness: 0.1 });
+const matRoof = new THREE.MeshStandardMaterial({ color: 0xe8ecf0, roughness: 0.3, metalness: 0.2, side: THREE.DoubleSide });
+const matPitch = new THREE.MeshStandardMaterial({ color: 0x2d7d3f, roughness: 0.8 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x667788, roughness: 0.4, metalness: 0.8 });
+const matGlass = new THREE.MeshStandardMaterial({ color: 0x88bbee, roughness: 0.1, metalness: 0.3, opacity: 0.5, transparent: true });
+
+// ──────────────────────────────────
+// Stadium Groups (for layer toggling)
+// ──────────────────────────────────
+const layerGroups = {
+  structure: new THREE.Group(),
+  seating: new THREE.Group(),
+  roof: new THREE.Group(),
+  pitch: new THREE.Group(),
+  heatmap: new THREE.Group(),
+};
+Object.values(layerGroups).forEach(g => scene.add(g));
+
+// ──────────────────────────────────
+// Stadium Bowl (Seating)
+// ──────────────────────────────────
+function createStadiumBowl() {
+  const bowlGroup = new THREE.Group();
+
+  // Elliptical bowl shape
+  const a = 90; // major semi-axis (length)
+  const b = 65; // minor semi-axis (width)
+  const tiers = [
+    { name: 'Lower Tier', yStart: 1, yEnd: 12, rows: 20, color: 0x4a7ac4 },
+    { name: 'Middle Tier', yStart: 12, yEnd: 22, rows: 16, color: 0x3b6ab5 },
+    { name: 'Upper Tier', yStart: 22, yEnd: 36, rows: 22, color: 0x2d5a9e },
+  ];
+
+  const bowlGroupOuter = new THREE.Group();
+  const bowlGroupInner = new THREE.Group();
+
+  tiers.forEach((tier, ti) => {
+    const rows = tier.rows;
+    const yStart = tier.yStart;
+    const yEnd = tier.yEnd;
+    const color = tier.color;
+
+    // Outer bowl structure
+    for (let i = 0; i < rows; i++) {
+      const t = i / rows;
+      const y = yStart + t * (yEnd - yStart);
+      // Radius decreases as we go up (bowl shape)
+      const rOuter = a * (1 - t * 0.15) + 2;
+      const rInner = b * (1 - t * 0.15) + 2;
+      const rOuter2 = a * (1 - (i + 1) / rows * 0.15) + 2;
+
+      const stepHeight = (yEnd - yStart) / rows;
+      const rowDepth = rOuter - rOuter2 + 2;
+
+      // Create elliptical ring for each row
+      const segments = 128;
+      const verts = [];
+      const indices = [];
+      for (let s = 0; s <= segments; s++) {
+        const angle = (s / segments) * Math.PI * 2;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const rx = rOuter - (a - b) * Math.abs(sin) * 0.15;
+        const rx2 = rOuter2 - (a - b) * Math.abs(sin) * 0.15;
+        verts.push(rx * cos, y, rx * sin);
+        verts.push(rx2 * cos, y + stepHeight, rx2 * sin);
+      }
+      for (let s = 0; s < segments; s++) {
+        const a2 = s * 2;
+        const b2 = a2 + 1;
+        const c2 = a2 + 2;
+        const d2 = a2 + 3;
+        indices.push(a2, b2, c2);
+        indices.push(b2, d2, c2);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: color,
+        roughness: 0.55,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = `${tier.name}-row-${i}`;
+      bowlGroupOuter.add(mesh);
+    }
+
+    // Add entry vomitories (gaps in lower bowl)
+    if (ti === 0) {
+      const numEntries = 8;
+      for (let e = 0; e < numEntries; e++) {
+        const angle = (e / numEntries) * Math.PI * 2;
+        const ex = a * 1.02 * Math.cos(angle);
+        const ez = b * 1.02 * Math.sin(angle);
+
+        const entryGeo = new THREE.BoxGeometry(6, 11, 6);
+        const entry = new THREE.Mesh(entryGeo, matConcrete);
+        entry.position.set(ex, 6.5, ez);
+        entry.rotation.y = -angle + Math.PI / 2;
+        entry.castShadow = true;
+        entry.receiveShadow = true;
+        bowlGroupInner.add(entry);
+      }
+    }
+  });
+
+  // Fill the inner bowl wall
+  const innerWallHeight = tiers[2].yEnd - tiers[0].yStart;
+  const wallSegments = 128;
+  const wallVerts = [];
+  const wallIndices = [];
+  const innerA = a * 0.85;
+  const innerB = b * 0.85;
+
+  for (let s = 0; s <= wallSegments; s++) {
+    const angle = (s / wallSegments) * Math.PI * 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const rx = innerA;
+    const rz = innerB;
+    wallVerts.push(rx * cos, tiers[0].yStart, rz * sin);
+    wallVerts.push(rx * cos, tiers[2].yEnd, rz * sin);
+  }
+  for (let s = 0; s < wallSegments; s++) {
+    const a2 = s * 2;
+    wallIndices.push(a2, a2 + 1, a2 + 2);
+    wallIndices.push(a2 + 1, a2 + 3, a2 + 2);
+  }
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallVerts, 3));
+  wallGeo.setIndex(wallIndices);
+  wallGeo.computeVertexNormals();
+  const innerWall = new THREE.Mesh(wallGeo, matConcrete);
+  innerWall.receiveShadow = true;
+  bowlGroupInner.add(innerWall);
+
+  bowlGroup.add(bowlGroupOuter);
+  bowlGroup.add(bowlGroupInner);
+  return bowlGroup;
+}
+
+// ──────────────────────────────────
+// Roof Structure (Al Janoub sail-inspired)
+// ──────────────────────────────────
+function createRoof() {
+  const roofGroup = new THREE.Group();
+
+  const a = 95;
+  const b = 70;
+  const roofHeight = 48;
+  const segments = 128;
+
+  // Main canopy - sweeping curved surface
+  const roofVerts = [];
+  const roofIndices = [];
+  const arcSteps = 30;
+
+  for (let i = 0; i <= arcSteps; i++) {
+    const t = i / arcSteps;
+    const y = 36 + t * (roofHeight - 36);
+    const curve = Math.sin(t * Math.PI * 0.85) * 1.0;
+
+    const rA = a * (1 + curve * 0.12);
+    const rB = b * (1 + curve * 0.12);
+
+    for (let s = 0; s <= segments; s++) {
+      const angle = (s / segments) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const rx = rA;
+      const rz = rB;
+      roofVerts.push(rx * cos, y, rz * sin);
+    }
+  }
+  for (let i = 0; i < arcSteps; i++) {
+    for (let s = 0; s < segments; s++) {
+      const a2 = i * (segments + 1) + s;
+      const b2 = a2 + 1;
+      const c2 = a2 + (segments + 1);
+      const d2 = c2 + 1;
+      roofIndices.push(a2, c2, b2);
+      roofIndices.push(b2, c2, d2);
+    }
+  }
+
+  const roofGeo = new THREE.BufferGeometry();
+  roofGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofVerts, 3));
+  roofGeo.setIndex(roofIndices);
+  roofGeo.computeVertexNormals();
+
+  const roofMesh = new THREE.Mesh(roofGeo, matRoof);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  roofGroup.add(roofMesh);
+
+  // Roof support ring beam
+  const ringGeo = new THREE.TorusGeometry(92, 2, 16, 128);
+  const ring = new THREE.Mesh(ringGeo, matSteel);
+  ring.position.y = 36;
+  ring.rotation.x = Math.PI / 2;
+  ring.scale.set(1, 0.73, 1);
+  ring.castShadow = true;
+  roofGroup.add(ring);
+
+  // Roof support columns
+  const numCols = 24;
+  for (let i = 0; i < numCols; i++) {
+    const angle = (i / numCols) * Math.PI * 2;
+    const colX = (a - 2) * Math.cos(angle);
+    const colZ = (b - 2) * Math.sin(angle);
+    const colGeo = new THREE.CylinderGeometry(1.5, 2.5, roofHeight - 36, 8);
+    const col = new THREE.Mesh(colGeo, matSteel);
+    col.position.set(colX, 36 + (roofHeight - 36) / 2, colZ);
+    col.castShadow = true;
+    col.receiveShadow = true;
+
+    // Diagonal brace
+    const braceGeo = new THREE.CylinderGeometry(0.8, 0.8, 25, 6);
+    const brace = new THREE.Mesh(braceGeo, matSteel);
+    brace.position.set(colX * 0.7, 36 + (roofHeight - 36) / 2, colZ * 0.7);
+    brace.rotation.z = Math.PI / 2;
+    brace.rotation.y = -angle;
+    brace.castShadow = true;
+
+    roofGroup.add(col);
+    roofGroup.add(brace);
+  }
+
+  return roofGroup;
+}
+
+// ──────────────────────────────────
+// Pitch
+// ──────────────────────────────────
+function createPitch() {
+  const pitchGroup = new THREE.Group();
+
+  // Main grass
+  const pitchGeo = new THREE.PlaneGeometry(105, 68);
+  const pitchMesh = new THREE.Mesh(pitchGeo, matPitch);
+  pitchMesh.rotation.x = -Math.PI / 2;
+  pitchMesh.position.y = 0.05;
+  pitchMesh.receiveShadow = true;
+  pitchGroup.add(pitchMesh);
+
+  // Pitch border
+  const borderGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(106, 69));
+  const borderLine = new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 1 }));
+  borderLine.rotation.x = -Math.PI / 2;
+  borderLine.position.y = 0.08;
+  pitchGroup.add(borderLine);
+
+  // Center circle
+  const centerGeo = new THREE.TorusGeometry(9.15, 0.15, 8, 64);
+  const centerCircle = new THREE.Mesh(centerGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  centerCircle.rotation.x = -Math.PI / 2;
+  centerCircle.position.y = 0.09;
+  pitchGroup.add(centerCircle);
+
+  // Center line
+  const midLineGeo = new THREE.PlaneGeometry(0.3, 68);
+  const midLine = new THREE.Mesh(midLineGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  midLine.rotation.x = -Math.PI / 2;
+  midLine.position.y = 0.09;
+  pitchGroup.add(midLine);
+
+  // Penalty areas
+  [-30, 30].forEach(z => {
+    const paGeo = new THREE.PlaneGeometry(40.3, 16.5);
+    const pa = new THREE.Mesh(paGeo, new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      opacity: 0.3,
+      transparent: true,
+    }));
+    pa.rotation.x = -Math.PI / 2;
+    pa.position.set(0, 0.07, z);
+    pitchGroup.add(pa);
+
+    // Goal area
+    const gaGeo = new THREE.PlaneGeometry(18.3, 5.5);
+    const ga = new THREE.Mesh(gaGeo, new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      opacity: 0.3,
+      transparent: true,
+    }));
+    ga.rotation.x = -Math.PI / 2;
+    ga.position.set(0, 0.075, z);
+    pitchGroup.add(ga);
+
+    // Penalty spot
+    const spotGeo = new THREE.CircleGeometry(0.3, 16);
+    const spot = new THREE.Mesh(spotGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    spot.rotation.x = -Math.PI / 2;
+    spot.position.set(0, 0.1, z > 0 ? z - 11 : z + 11);
+    pitchGroup.add(spot);
+  });
+
+  // Goals
+  [-34, 34].forEach(z => {
+    const postGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.44, 8);
+    const crossbarGeo = new THREE.CylinderGeometry(0.12, 0.12, 7.32, 8);
+    const netGeo = new THREE.BoxGeometry(1.5, 2.44, 7.32);
+
+    [-3.66, 3.66].forEach(x => {
+      const post = new THREE.Mesh(postGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      post.position.set(x, 1.22, z);
+      post.castShadow = true;
+      pitchGroup.add(post);
+    });
+
+    const crossbar = new THREE.Mesh(crossbarGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+    crossbar.rotation.z = Math.PI / 2;
+    crossbar.position.set(0, 2.44, z);
+    crossbar.castShadow = true;
+    pitchGroup.add(crossbar);
+
+    const net = new THREE.Mesh(netGeo, new THREE.MeshStandardMaterial({
+      color: 0xeeeeee,
+      opacity: 0.3,
+      transparent: true,
+      roughness: 1,
+    }));
+    net.position.set(0, 1.22, z + (z > 0 ? 0.75 : -0.75));
+    pitchGroup.add(net);
+  });
+
+  // Corner arcs
+  [-52.5, 52.5].forEach(x => {
+    [-34, 34].forEach(z => {
+      const cornerGeo = new THREE.RingGeometry(0.8, 1, 32, 0, Math.PI / 2);
+      const corner = new THREE.Mesh(cornerGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+      corner.rotation.x = -Math.PI / 2;
+      corner.position.set(x, 0.1, z);
+      pitchGroup.add(corner);
+    });
+  });
+
+  return pitchGroup;
+}
+
+// ──────────────────────────────────
+// Floodlight towers
+// ──────────────────────────────────
+function createFloodlights() {
+  const group = new THREE.Group();
+  const positions = [
+    [70, 30], [0, 55], [-70, 30], [0, -55],
+    [50, 45], [-50, 45], [50, -45], [-50, -45],
+  ];
+
+  positions.forEach(([x, z]) => {
+    const poleGeo = new THREE.CylinderGeometry(1, 1.5, 60, 12);
+    const pole = new THREE.Mesh(poleGeo, matSteel);
+    pole.position.set(x, 30, z);
+    pole.castShadow = true;
+    group.add(pole);
+
+    // Light array at top
+    const lightPlatformGeo = new THREE.BoxGeometry(8, 1, 3);
+    const platform = new THREE.Mesh(lightPlatformGeo, matSteel);
+    platform.position.set(x, 60, z);
+    group.add(platform);
+
+    // Glow lights
+    for (let i = 0; i < 4; i++) {
+      const lx = x + (i - 1.5) * 2;
+      const lgGeo = new THREE.SphereGeometry(0.4, 8, 8);
+      const lg = new THREE.Mesh(lgGeo, new THREE.MeshBasicMaterial({ color: 0xffffaa }));
+      lg.position.set(lx, 59.5, z);
+      group.add(lg);
+    }
+  });
+
+  return group;
+}
+
+// ──────────────────────────────────
+// Zone indicators (floating markers)
+// ──────────────────────────────────
+const zoneData = [
+  { id: 'north-stand', name: 'North Stand', angle: 0, color: '#3b82f6', capacity: 8500, occupancy: 78 },
+  { id: 'south-stand', name: 'South Stand', angle: Math.PI, color: '#10b981', capacity: 8500, occupancy: 65 },
+  { id: 'east-stand', name: 'East Stand', angle: Math.PI / 2, color: '#f59e0b', capacity: 10500, occupancy: 91 },
+  { id: 'west-stand', name: 'West Stand', angle: -Math.PI / 2, color: '#8b5cf6', capacity: 10500, occupancy: 88 },
+  { id: 'ne-corner', name: 'NE Corner', angle: Math.PI / 4, color: '#ec4899', capacity: 2500, occupancy: 72 },
+  { id: 'se-corner', name: 'SE Corner', angle: 3 * Math.PI / 4, color: '#14b8a6', capacity: 2500, occupancy: 83 },
+  { id: 'sw-corner', name: 'SW Corner', angle: -3 * Math.PI / 4, color: '#f97316', capacity: 2500, occupancy: 55 },
+  { id: 'nw-corner', name: 'NW Corner', angle: -Math.PI / 4, color: '#06b6d4', capacity: 2500, occupancy: 69 },
+];
+
+function createZoneMarkers() {
+  const group = new THREE.Group();
+  const r = 70;
+
+  zoneData.forEach(zone => {
+    const x = r * Math.cos(zone.angle);
+    const z = r * Math.sin(zone.angle);
+
+    // Floating ring
+    const ringGeo = new THREE.TorusGeometry(5, 0.3, 8, 24);
+    const ringColor = new THREE.Color(zone.color);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: ringColor,
+      roughness: 0.3,
+      metalness: 0.5,
+      emissive: ringColor,
+      emissiveIntensity: 0.6,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.set(x, 42, z);
+    ring.rotation.x = Math.PI / 2;
+    ring.name = zone.id;
+    ring.userData = { zoneId: zone.id, isZoneMarker: true };
+    group.add(ring);
+
+    // Pillar down
+    const pillarGeo = new THREE.CylinderGeometry(0.3, 0.3, 42, 8);
+    const pillar = new THREE.Mesh(pillarGeo, new THREE.MeshStandardMaterial({
+      color: ringColor,
+      emissive: ringColor,
+      emissiveIntensity: 0.3,
+      transparent: true,
+      opacity: 0.6,
+    }));
+    pillar.position.set(x, 21, z);
+    group.add(pillar);
+  });
+
+  return group;
+}
+
+// ──────────────────────────────────
+// Build all components
+// ──────────────────────────────────
+const bowl = createStadiumBowl();
+layerGroups.seating.add(bowl);
+
+const structureGroup = new THREE.Group();
+createFloodlights().children.forEach(c => structureGroup.add(c));
+layerGroups.structure.add(structureGroup);
+
+const roof = createRoof();
+layerGroups.roof.add(roof);
+
+const pitch = createPitch();
+layerGroups.pitch.add(pitch);
+
+const zoneMarkers = createZoneMarkers();
+layerGroups.structure.add(zoneMarkers);
+
+// ──────────────────────────────────
+// Structures group - outer concourse ring
+// ──────────────────────────────────
+const concourseRingGeo = new THREE.TorusGeometry(88, 2, 8, 128);
+const concourseRing = new THREE.Mesh(concourseRingGeo, matConcrete);
+concourseRing.position.y = 0.5;
+concourseRing.rotation.x = Math.PI / 2;
+concourseRing.scale.set(1, 0.73, 1);
+concourseRing.receiveShadow = true;
+layerGroups.structure.add(concourseRing);
+
+// Entry gates
+for (let i = 0; i < 12; i++) {
+  const angle = (i / 12) * Math.PI * 2;
+  const gx = 95 * Math.cos(angle);
+  const gz = 70 * Math.sin(angle);
+
+  const gateGeo = new THREE.BoxGeometry(8, 8, 4);
+  const gate = new THREE.Mesh(gateGeo, new THREE.MeshStandardMaterial({ color: 0x556677, roughness: 0.3, metalness: 0.6 }));
+  gate.position.set(gx, 4, gz);
+  gate.rotation.y = -angle + Math.PI / 2;
+  gate.castShadow = true;
+  gate.receiveShadow = true;
+  layerGroups.structure.add(gate);
+
+  // Gate number marker
+  const numGeo = new THREE.BoxGeometry(3, 1, 0.2);
+  const num = new THREE.Mesh(numGeo, new THREE.MeshStandardMaterial({
+    color: 0x3b82f6,
+    emissive: 0x3b82f6,
+    emissiveIntensity: 0.5,
+  }));
+  num.position.set(gx, 8.5, gz);
+  num.rotation.y = -angle + Math.PI / 2;
+  layerGroups.structure.add(num);
+}
+
+// Building blocks around perimeter
+for (let i = 0; i < 16; i++) {
+  const angle = (i / 16) * Math.PI * 2;
+  const bx = 88 * Math.cos(angle);
+  const bz = 65 * Math.sin(angle);
+
+  const bGeo = new THREE.BoxGeometry(6, 5, 8);
+  const b = new THREE.Mesh(bGeo, matConcrete);
+  b.position.set(bx, 2.5, bz);
+  b.rotation.y = -angle;
+  b.castShadow = true;
+  b.receiveShadow = true;
+  layerGroups.structure.add(b);
+}
+
+// ──────────────────────────────────
+// Raycaster for interaction
+// ──────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hoveredZone = null;
+let selectedZone = null;
+
+function getIntersections(event) {
+  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  return raycaster.intersectObjects(layerGroups.structure.children, true);
+}
+
+container.addEventListener('mousemove', (event) => {
+  const intersects = getIntersections(event);
+  let found = null;
+  for (const intersect of intersects) {
+    let obj = intersect.object;
+    while (obj) {
+      if (obj.userData && obj.userData.isZoneMarker) {
+        found = obj.userData.zoneId;
+        break;
+      }
+      obj = obj.parent;
+    }
+    if (found) break;
+  }
+
+  if (found !== hoveredZone) {
+    // Reset previous
+    if (hoveredZone) {
+      const prevData = zoneData.find(z => z.id === hoveredZone);
+      if (prevData && (!selectedZone || selectedZone !== hoveredZone)) {
+        updateZoneMarkerEmissive(hoveredZone, 0.6);
+      }
+    }
+    hoveredZone = found;
+    if (hoveredZone && (!selectedZone || selectedZone !== hoveredZone)) {
+      updateZoneMarkerEmissive(hoveredZone, 1.2);
+    }
+  }
+
+  const tooltip = document.getElementById('tooltip');
+  if (hoveredZone) {
+    const zd = zoneData.find(z => z.id === hoveredZone);
+    tooltip.style.display = 'block';
+    tooltip.style.left = (event.clientX + 15) + 'px';
+    tooltip.style.top = (event.clientY - 30) + 'px';
+    tooltip.textContent = zd.name + ' — ' + zd.occupancy + '% occupied';
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+container.addEventListener('click', (event) => {
+  if (event.target.closest('#left-panel') || event.target.closest('#right-panel') ||
+      event.target.closest('#topbar') || event.target.closest('#bottombar')) return;
+
+  const intersects = getIntersections(event);
+  let found = null;
+  for (const intersect of intersects) {
+    let obj = intersect.object;
+    while (obj) {
+      if (obj.userData && obj.userData.isZoneMarker) {
+        found = obj.userData.zoneId;
+        break;
+      }
+      obj = obj.parent;
+    }
+    if (found) break;
+  }
+
+  selectZone(found);
+});
+
+function updateZoneMarkerEmissive(zoneId, intensity) {
+  layerGroups.structure.traverse(child => {
+    if (child.userData && child.userData.zoneId === zoneId) {
+      if (child.material && child.material.emissiveIntensity !== undefined) {
+        child.material.emissiveIntensity = intensity;
+      }
+    }
+  });
+}
+
+function selectZone(zoneId) {
+  // Reset previous
+  if (selectedZone) {
+    updateZoneMarkerEmissive(selectedZone, 0.6);
+  }
+  selectedZone = zoneId;
+  if (zoneId) {
+    updateZoneMarkerEmissive(zoneId, 1.4);
+  }
+
+  // Update UI
+  document.querySelectorAll('.zone-item').forEach(el => {
+    el.classList.toggle('selected', el.dataset.zone === zoneId);
+  });
+
+  // Update right panel
+  const detail = document.getElementById('zone-detail');
+  if (zoneId) {
+    const zd = zoneData.find(z => z.id === zoneId);
+    detail.innerHTML = `
+      <div class="info-row"><span class="l">Name</span><span class="r">${zd.name}</span></div>
+      <div class="info-row"><span class="l">Capacity</span><span class="r">${zd.capacity.toLocaleString()}</span></div>
+      <div class="info-row"><span class="l">Occupancy</span><span class="r">${zd.occupancy}% (${Math.round(zd.capacity * zd.occupancy / 100).toLocaleString()})</span></div>
+      <div class="info-row"><span class="l">Temp</span><span class="r">${(23.5 + Math.random() * 3).toFixed(1)}°C</span></div>
+      <div class="info-row"><span class="l">Gates</span><span class="r">${Math.floor(Math.random() * 3) + 1} active</span></div>
+      <div class="info-row"><span class="l">Status</span><span class="r" style="color:${zd.occupancy > 85 ? 'var(--danger)' : 'var(--accent2)'}">${zd.occupancy > 85 ? 'Near Capacity' : 'Normal'}</span></div>
+    `;
+  } else {
+    detail.innerHTML = '<div class="info-row"><span class="l">Click a zone</span><span class="r">—</span></div>';
+  }
+}
+
+// ──────────────────────────────────
+// Layer toggles
+// ──────────────────────────────────
+document.querySelectorAll('.layer-item').forEach(item => {
+  const toggle = item.querySelector('.toggle');
+  item.addEventListener('click', () => {
+    const layer = item.dataset.layer;
+    const isOn = toggle.classList.contains('on');
+    if (isOn) {
+      toggle.classList.remove('on');
+      layerGroups[layer].visible = false;
+    } else {
+      toggle.classList.add('on');
+      layerGroups[layer].visible = true;
+    }
+  });
+});
+
+// ──────────────────────────────────
+// Camera presets
+// ──────────────────────────────────
+const cameraPresets = {
+  overview: { pos: [0, 160, 200], target: [0, 20, 0] },
+  pitch: { pos: [0, 8, 60], target: [0, 2, 0] },
+  concourse: { pos: [60, 12, 60], target: [0, 8, 0] },
+  roof: { pos: [0, 60, 10], target: [0, 40, 0] },
+  top: { pos: [0, 250, 5], target: [0, 0, 0] },
+};
+
+let activeView = 'overview';
+
+function animateCamera(pos, target) {
+  const startPos = camera.position.clone();
+  const startTarget = controls.target.clone();
+  const endPos = new THREE.Vector3(...pos);
+  const endTarget = new THREE.Vector3(...target);
+  const startTime = performance.now();
+  const duration = 1200;
+
+  function step(time) {
+    const elapsed = time - startTime;
+    const t = Math.min(elapsed / duration, 1.0);
+    // Ease in-out
+    const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+    camera.position.lerpVectors(startPos, endPos, eased);
+    controls.target.lerpVectors(startTarget, endTarget, eased);
+    controls.update();
+
+    if (t < 1) {
+      requestAnimationFrame(step);
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+document.querySelectorAll('.cam-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const view = btn.dataset.view;
+    activeView = view;
+    controls.autoRotate = view === 'overview';
+    animateCamera(cameraPresets[view].pos, cameraPresets[view].target);
+  });
+});
+
+// ──────────────────────────────────
+// Zone list in left panel
+// ──────────────────────────────────
+const zoneList = document.getElementById('zone-list');
+zoneData.forEach(zone => {
+  const el = document.createElement('div');
+  el.className = 'zone-item';
+  el.dataset.zone = zone.id;
+  el.innerHTML = `
+    <div class="zone-color" style="background:${zone.color}"></div>
+    ${zone.name}
+    <span class="zone-pct">${zone.occupancy}%</span>
+  `;
+  el.addEventListener('click', () => {
+    selectZone(zone.id);
+    // Fly to zone
+    const r = 70;
+    const x = r * Math.cos(zone.angle);
+    const z = r * Math.sin(zone.angle);
+    animateCamera([x * 1.3, 50, z * 1.3], [x, 30, z]);
+  });
+  zoneList.appendChild(el);
+});
+
+// ──────────────────────────────────
+// Animate sensors
+// ──────────────────────────────────
+function updateSensors() {
+  const temp = (23 + Math.random() * 3).toFixed(1);
+  const humid = (48 + Math.random() * 10).toFixed(0);
+  const wind = (10 + Math.random() * 12).toFixed(0);
+  const noise = (72 + Math.random() * 15).toFixed(0);
+  const co2 = (400 + Math.random() * 40).toFixed(0);
+  const light = (800 + Math.random() * 200).toFixed(0);
+
+  document.getElementById('s-temp').textContent = temp + '°';
+  document.getElementById('s-humid').textContent = humid + '%';
+  document.getElementById('s-wind').textContent = wind + ' km/h';
+  document.getElementById('s-noise').textContent = noise + ' dB';
+  document.getElementById('s-co2').textContent = co2 + ' ppm';
+  document.getElementById('s-light').textContent = light + ' lux';
+
+  document.getElementById('metric-temp').textContent = temp + '°C';
+  document.getElementById('metric-energy').textContent = (4.5 + Math.random() * 2).toFixed(1) + ' MW';
+  document.getElementById('metric-occupancy').textContent = (32000 + Math.floor(Math.random() * 3000)).toLocaleString();
+
+  requestAnimationFrame(() => setTimeout(updateSensors, 3000));
+}
+updateSensors();
+
+// ──────────────────────────────────
+// Particles for ambiance
+// ──────────────────────────────────
+const particlesGeo = new THREE.BufferGeometry();
+const particlesCount = 500;
+const particlesPositions = new Float32Array(particlesCount * 3);
+for (let i = 0; i < particlesCount * 3; i += 3) {
+  particlesPositions[i] = (Math.random() - 0.5) * 200;
+  particlesPositions[i + 1] = Math.random() * 80;
+  particlesPositions[i + 2] = (Math.random() - 0.5) * 200;
+}
+particlesGeo.setAttribute('position', new THREE.BufferAttribute(particlesPositions, 3));
+const particlesMat = new THREE.PointsMaterial({
+  color: 0x8899cc,
+  size: 0.3,
+  transparent: true,
+  opacity: 0.5,
+  blending: THREE.AdditiveBlending,
+});
+const particles = new THREE.Points(particlesGeo, particlesMat);
+scene.add(particles);
+
+// ──────────────────────────────────
+// Render loop
+// ──────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+
+  // Animate particles
+  particles.rotation.y += 0.0001;
+
+  // Animate zone markers
+  const time = Date.now() * 0.001;
+  layerGroups.structure.children.forEach(child => {
+    if (child.userData && child.userData.isZoneMarker && child.geometry.type === 'TorusGeometry') {
+      child.position.y = 42 + Math.sin(time * 2 + child.position.x) * 0.5;
+    }
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+// ──────────────────────────────────
+// Resize handler
+// ──────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+});
+
+// ──────────────────────────────────
+// Keyboard shortcuts
+// ──────────────────────────────────
+window.addEventListener('keydown', (e) => {
+  switch (e.key.toLowerCase()) {
+    case '1': document.querySelector('[data-view="overview"]').click(); break;
+    case '2': document.querySelector('[data-view="pitch"]').click(); break;
+    case '3': document.querySelector('[data-view="concourse"]').click(); break;
+    case '4': document.querySelector('[data-view="roof"]').click(); break;
+    case '5': document.querySelector('[data-view="top"]').click(); break;
+    case 'r': controls.autoRotate = !controls.autoRotate; break;
+    case 'escape': selectZone(null); break;
+  }
+});
+
+// Dismiss loading screen
+const loadingScreen = document.getElementById('loading-screen');
+setTimeout(() => {
+  loadingScreen.style.opacity = '0';
+  setTimeout(() => loadingScreen.remove(), 500);
+}, 800);
+
+console.log('Al Janoub Stadium 3D Interactive Dashboard Ready');
+console.log('Controls: Mouse drag = orbit | Scroll = zoom | Right-drag = pan');
+console.log('Keyboard: 1-5 = camera views | R = auto-rotate | Esc = deselect');
+</script>
+
+<div style="position:fixed;bottom:60px;right:12px;z-index:10;font-size:10px;font-family:system-ui;opacity:0.4;pointer-events:none;color:#8899aa;text-align:right;">
+  <a href="https://nebulacloud.studio" style="color:#3b82f6;text-decoration:none;pointer-events:auto;">Built with NebulaCloud Studio</a>
+</div>
+</body>
+</html>
